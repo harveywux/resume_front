@@ -41,8 +41,6 @@ import ImportResumeModal from '../components/ImportResumeModal';
 import SEO from '../components/SEO';
 import { trackResumeGeneration, trackBuilderLoaded, trackDownloadClicked } from '../components/Analytics';
 import {
-  computeJobMatches,
-  getJobMatches,
   dismissJobMatch,
   generateExperienceAI,
   optimizeProjectAI,
@@ -52,6 +50,7 @@ import {
   submitJobApplication,
   getUserJobApplications,
 } from '../api';
+import { useJobMatches } from '../hooks/useJobMatches';
 import './BuilderPage.css';
 
 const formatLocationParts = (parts) => {
@@ -800,12 +799,8 @@ function BuilderPage() {
   const [downloadNotice, setDownloadNotice] = useState(null);
   const [savePluginStatus, setSavePluginStatus] = useState(null); // null | 'saving' | 'saved' | 'error'
   const [userRequestedImport, setUserRequestedImport] = useState(false);
-  const [jobMatches, setJobMatches] = useState([]);
-  const [jobMatchesHash, setJobMatchesHash] = useState(null);
-  const [jobMatchesLoading, setJobMatchesLoading] = useState(false);
-  const [jobMatchesRefining, setJobMatchesRefining] = useState(false); // AI filter running in background
-  const [jobMatchesError, setJobMatchesError] = useState(null);
   const [jobMatchesLocation, setJobMatchesLocation] = useState('');
+  const [chatMatchRevision, setChatMatchRevision] = useState(0);
   const [jobDislikeInput, setJobDislikeInput] = useState('');
   const [geocodedLocationHints, setGeocodedLocationHints] = useState([]);
   const [isGeocodingLocation, setIsGeocodingLocation] = useState(false);
@@ -942,20 +937,26 @@ function BuilderPage() {
       }
     };
 
+    const handleJobMatchesJump = () => {
+      setChatMatchRevision(version => version + 1);
+      setNavigateToJobMatchesPending(true);
+    };
     const handleTemplateJump = () => {
       focusTemplateStep();
     };
 
     window.addEventListener('hashchange', handleHashChange);
     window.addEventListener('builder:jump-template', handleTemplateJump);
+    window.addEventListener('builder:focus-job-matches', handleJobMatchesJump);
     return () => {
       window.removeEventListener('hashchange', handleHashChange);
       window.removeEventListener('builder:jump-template', handleTemplateJump);
+      window.removeEventListener('builder:focus-job-matches', handleJobMatchesJump);
     };
   }, [focusTemplateStep]);
   const { user, logout, loading } = useAuth();
   const { triggerFeedbackPrompt, scheduleFollowUp } = useFeedback();
-  const { data, updateData, saveToDatabaseNow } = useResume();
+  const { data, updateData, saveToDatabaseNow, saveRevision } = useResume();
   const locationHook = useLocation();
   const jobPrefillHandledRef = useRef(false);
   const pendingJobIdRef = useRef(null);
@@ -1315,51 +1316,55 @@ function BuilderPage() {
     };
   }, []);
 
+  const matchAccount = typeof user === 'string' ? user : user?.id || user?.email;
   useEffect(() => {
-    if (!user) {
-      setJobMatches([]);
-      setJobMatchesHash(null);
-      setJobMatchesError(null);
-      setJobMatchesLocation('');
-      return;
-    }
-
-    let cancelled = false;
-    setJobMatchesLoading(true);
-    getJobMatches({ limit: 50 })
-      .then((response) => {
-        if (cancelled) return;
-        const matches = Array.isArray(response.matches) ? response.matches : [];
-        setJobMatches(matches);
-        setJobMatchesHash(response.resumeHash || null);
-        setJobMatchesError(null);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.error('Failed to load stored job matches', error);
-        setJobMatchesError(error.message || 'Unable to load job matches.');
-        setJobMatches([]);
-        setJobMatchesHash(null);
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setJobMatchesLoading(false);
-      });
-
+    setJobMatchesLocation('');
+    setJobDislikeInput('');
+    setRemoteOnlyFilter(false);
+    setDismissedJobIds(new Set());
+    setDismissToast(null);
+    const timers = dismissTimersRef.current;
     return () => {
-      cancelled = true;
+      timers.forEach(timer => clearTimeout(timer));
+      timers.clear();
     };
-  }, [user, autoLocation]);
+  }, [matchAccount]);
 
   const effectiveLocation = (jobMatchesLocation && jobMatchesLocation.trim()) || autoLocation || '';
+  const isUSPreferredLocation = isLikelyUSLocation(effectiveLocation);
+  const {
+    matches: jobMatches,
+    resumeHash: jobMatchesHash,
+    loading: jobMatchesLoading,
+    pending: jobMatchesPending,
+    error: jobMatchesError,
+    keywordOnly,
+    refresh: refreshMatches,
+  } = useJobMatches({
+    account: step === STEP_IDS.JOB_MATCHES ? matchAccount : null,
+    saveRevision: `${saveRevision}:${chatMatchRevision}`,
+    excludeKeywords: jobDislikeKeywords,
+    usOnly: isUSPreferredLocation,
+    remoteOnly: remoteOnlyFilter,
+  });
+
   const buildJobFitReasons = useCallback(
     (match) => {
       if (!match || typeof match !== 'object') {
         return [];
       }
-      // Use AI-generated fit reasons if pre-cached from backend
+      // Keyword matches carry the actual title and skill hits used for ranking.
       if (Array.isArray(match.fit_reasons) && match.fit_reasons.length > 0) {
         return match.fit_reasons;
+      }
+      if (keywordOnly) {
+        const details = ['These jobs are ranked by keywords in your resume and each listing.'];
+        if (match.matched_skills?.length) {
+          details.push('Skills in both documents include ' + formatListForSentence(match.matched_skills.slice(0, 5)) + '.');
+        }
+        const highlight = extractJobDescriptionHighlight(match.job_description);
+        if (highlight) details.push(highlight);
+        return details;
       }
       const reasons = [];
       const score = typeof match.match_score === 'number' ? match.match_score : null;
@@ -1540,7 +1545,7 @@ function BuilderPage() {
 
       return reasons;
     },
-    [effectiveLocation, resumeSkills, targetPosition, latestRoleInfo, latestImpactSnippet, quantifiedSummary]
+    [effectiveLocation, resumeSkills, targetPosition, latestRoleInfo, latestImpactSnippet, quantifiedSummary, keywordOnly]
   );
   const MatchReasonPopover = ({ fallbackReasons, anchorElement }) => {
     const popoverRef = useRef(null);
@@ -1617,7 +1622,7 @@ function BuilderPage() {
         }}
       >
         <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.35rem' }}>
-          Why it's a fit
+          {keywordOnly ? 'Match details' : "Why it's a fit"}
         </div>
         <ul style={{ margin: 0, paddingLeft: '1rem', color: '#0f172a', fontSize: '0.85rem', lineHeight: 1.45 }}>
           {effectiveReasons.map((reason, idx) => (
@@ -1630,34 +1635,6 @@ function BuilderPage() {
       document.body
     );
   };
-  const isUSPreferredLocation = useMemo(() => isLikelyUSLocation(effectiveLocation), [effectiveLocation]);
-  // Server-side filter re-fetch: when filters change, fetch fresh results from backend
-  useEffect(() => {
-    if (!jobMatchesHash || !user) return;
-    const controller = new AbortController();
-    const fetchFiltered = async () => {
-      setJobMatchesLoading(true);
-      try {
-        const result = await getJobMatches({
-          resumeHash: jobMatchesHash,
-          limit: 100,
-          excludeKeywords: jobDislikeKeywords,
-          usOnly: isUSPreferredLocation,
-          remoteOnly: remoteOnlyFilter,
-        });
-        if (!controller.signal.aborted) {
-          setJobMatches(Array.isArray(result.matches) ? result.matches : []);
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) console.error('Failed to fetch filtered matches', err);
-      } finally {
-        if (!controller.signal.aborted) setJobMatchesLoading(false);
-      }
-    };
-    const timer = setTimeout(fetchFiltered, 500);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [jobDislikeKeywords, isUSPreferredLocation, remoteOnlyFilter]);
-
   // Dismiss filter stays client-side (optimistic with undo toast)
   const visibleJobMatches = useMemo(() => {
     if (!Array.isArray(jobMatches)) return [];
@@ -1886,110 +1863,22 @@ function BuilderPage() {
     });
   };
 
-  const buildMatchPayload = useCallback(() => {
-    if (!data) {
-      return null;
-    }
-
-    const preferredLocation = (jobMatchesLocation && jobMatchesLocation.trim()) || autoLocation || '';
-    const experienceSummary = summariseExperiences(data.experiences);
-    const educationSummary = summariseEducation(data.education);
-    const summaryText = typeof data.summary === 'string' ? data.summary : '';
-    const position = targetPosition;
-    const skills = resumeSkills;
-
+  const matchPayload = useMemo(() => {
+    if (step !== STEP_IDS.JOB_MATCHES || !data) return null;
+    const summary = typeof data.summary === 'string' ? data.summary.trim() : '';
+    const experience = summariseExperiences(data.experiences);
+    const education = summariseEducation(data.education);
+    if (!targetPosition && !summary && !experience && !education && !resumeSkills.length) return null;
     return {
-      position,
-      name: data.name || '',
-      email: data.email || '',
-      summary: summaryText,
-      experience: experienceSummary,
-      education: educationSummary,
-      location: preferredLocation,
-      skills,
-      candidateJobLimit: 400,
-      maxResults: 100,
-      exclude_keywords: jobDislikeKeywords.length > 0 ? jobDislikeKeywords : undefined,
-      us_only: isUSPreferredLocation || undefined,
-      remote_only: remoteOnlyFilter || undefined,
+      position: targetPosition,
+      summary,
+      experience,
+      education,
+      location: effectiveLocation,
+      skills: resumeSkills,
     };
-  }, [data, jobMatchesLocation, autoLocation, targetPosition, resumeSkills, jobDislikeKeywords, isUSPreferredLocation, remoteOnlyFilter]);
-
-  const fetchJobMatches = useCallback(async (useQuickMode = true) => {
-    if (!user) {
-      setJobMatchesError('Log in to see matching jobs.');
-      return;
-    }
-
-    const payload = buildMatchPayload();
-    if (!payload) {
-      setJobMatchesError('Add resume details to view matching jobs.');
-      return;
-    }
-
-    // Add quickMode for faster initial results
-    payload.quickMode = useQuickMode;
-
-    setJobMatchesLoading(true);
-    setJobMatchesError(null);
-
-    try {
-      const response = await computeJobMatches(payload);
-      const matches = Array.isArray(response.matches) ? response.matches : [];
-      setJobMatches(matches);
-      setJobMatchesHash(response.resumeHash || null);
-
-      // If AI filter is pending, start polling for refined results
-      if (response.aiFilterPending && response.resumeHash) {
-        setJobMatchesRefining(true);
-        pollForRefinedMatches(response.resumeHash);
-      } else {
-        setJobMatchesRefining(false);
-      }
-    } catch (error) {
-      console.error('Failed to compute job matches', error);
-      setJobMatchesError(error.message || 'Unable to compute job matches.');
-    } finally {
-      setJobMatchesLoading(false);
-    }
-  }, [user, buildMatchPayload]);
-
-  // Poll for refined job matches after AI filter completes
-  const pollForRefinedMatches = useCallback(async (resumeHash) => {
-    const maxAttempts = 10;
-    const pollInterval = 2000; // 2 seconds
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, pollInterval));
-
-      try {
-        const response = await getJobMatches({
-          resumeHash,
-          limit: 100,
-          excludeKeywords: jobDislikeKeywords.length > 0 ? jobDislikeKeywords : undefined,
-          usOnly: isUSPreferredLocation,
-          remoteOnly: remoteOnlyFilter,
-        });
-        const matches = Array.isArray(response.matches) ? response.matches : [];
-
-        // Update with refined results
-        setJobMatches(matches);
-
-        // Check if refinement is complete (no more aiFilterPending or matches changed)
-        if (!response.aiFilterPending) {
-          setJobMatchesRefining(false);
-          console.log('Job matches refined successfully');
-          return;
-        }
-      } catch (error) {
-        console.error('Failed to poll for refined matches', error);
-      }
-    }
-
-    // Max attempts reached, stop refining
-    setJobMatchesRefining(false);
-    console.log('Job match refinement polling completed');
-  }, []);
+  }, [step, data, effectiveLocation, targetPosition, resumeSkills]);
+  const refreshDisabled = !user || jobMatchesLoading || (!matchPayload && !jobMatchesPending && !jobMatchesError);
 
   const handleAuthModalClose = useCallback(() => {
     if (user) {
@@ -2212,30 +2101,6 @@ function BuilderPage() {
       setPreviewTailorStatus(null);
     }
   }, [trimmedJobDescription, targetPosition, handleAutoCustomizeResume, setStep, scrollBuilderIntoView]);
-  useEffect(() => {
-    if (step !== STEP_IDS.JOB_MATCHES) {
-      return;
-    }
-    if (!user) {
-      return;
-    }
-    if (jobMatchesLoading) {
-      return;
-    }
-    if (jobMatchesError) {
-      return;
-    }
-    if (jobMatchesHash) {
-      return;
-    }
-    if (jobMatches.length > 0) {
-      return;
-    }
-    fetchJobMatches().catch((error) => {
-      console.error('Automatic job match fetch failed', error);
-    });
-  }, [step, user, jobMatches.length, jobMatchesLoading, jobMatchesError, jobMatchesHash, fetchJobMatches]);
-
   useEffect(() => {
     if (!navigateToJobMatchesPending) {
       return;
@@ -2462,10 +2327,6 @@ function BuilderPage() {
       trackResumeGeneration(selectedFormat || 'default');
       setIsResumeGenerating(true);
       setNavigateToJobMatchesPending(true);
-      fetchJobMatches().catch((error) => {
-        console.error('Job match computation during download failed', error);
-      });
-
       // Update button state
       const viewButton = document.querySelector('button[onClick]');
       if (viewButton) {
@@ -3347,9 +3208,10 @@ function BuilderPage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#1d4ed8' }}>Matching Jobs</h3>
-                      {jobMatchesHash && (
-                        <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Snapshot: {jobMatchesHash.slice(0, 8)}</span>
-                      )}
+                      <span style={{ fontSize: '0.8rem', color: '#475569' }}>
+                        {keywordOnly && 'Jobs are ranked by resume keywords. '}
+                        Select Refresh to match the resume currently in the builder.
+                      </span>
                       {isUSPreferredLocation && user && (
                         <span style={{ fontSize: '0.75rem', color: '#0f172a' }}>
                           Showing US-based roles only.
@@ -3366,24 +3228,22 @@ function BuilderPage() {
                       </label>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      {jobMatchesLoading && <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Loading...</span>}
-                      {jobMatchesRefining && !jobMatchesLoading && <span style={{ fontSize: '0.8rem', color: '#f59e0b' }}>Refining results...</span>}
                       <button
                         type="button"
-                        onClick={() => fetchJobMatches()}
-                        disabled={jobMatchesLoading || !user}
+                        onClick={() => refreshMatches(matchPayload)}
+                        disabled={refreshDisabled}
                         style={{
                           padding: '0.4rem 0.9rem',
                           borderRadius: '999px',
                           border: '1px solid #bfdbfe',
-                          background: jobMatchesLoading || !user ? '#e2e8f0' : '#eff6ff',
-                          color: jobMatchesLoading || !user ? '#94a3b8' : '#1d4ed8',
+                          background: refreshDisabled ? '#e2e8f0' : '#eff6ff',
+                          color: refreshDisabled ? '#94a3b8' : '#1d4ed8',
                           fontWeight: 600,
-                          cursor: jobMatchesLoading || !user ? 'not-allowed' : 'pointer',
+                          cursor: refreshDisabled ? 'not-allowed' : 'pointer',
                           fontSize: '0.85rem',
                         }}
                       >
-                        {jobMatchesLoading ? 'Refreshing...' : !user ? 'Login required' : 'Refresh'}
+                        {jobMatchesLoading ? 'Loading...' : !user ? 'Login required' : jobMatchesPending ? 'Check results' : 'Refresh'}
                       </button>
                       {user && (
                         <button
@@ -3593,13 +3453,13 @@ function BuilderPage() {
 
                     )}
 
-                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>We prioritize roles near this location or remote roles.</span>
+                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Select Refresh after changing your preferred location.</span>
 
                     {user && effectiveLocation && (
 
                       <span style={{ fontSize: '0.8rem', color: '#0f172a', fontWeight: 500 }}>
 
-                        Prioritizing roles near <span style={{ color: '#1d4ed8' }}>{effectiveLocation}</span>
+                        Preferred location: <span style={{ color: '#1d4ed8' }}>{effectiveLocation}</span>
 
                       </span>
 
@@ -3827,10 +3687,10 @@ function BuilderPage() {
                       }} />
                       <div style={{ textAlign: 'center' }}>
                         <p style={{ color: '#1e293b', fontSize: '1rem', fontWeight: 600, margin: '0 0 0.25rem 0' }}>
-                          Finding matching jobs...
+                          {jobMatchesPending ? 'Updating matches for your saved resume...' : 'Loading job matches...'}
                         </p>
                         <p style={{ color: '#64748b', fontSize: '0.85rem', margin: 0 }}>
-                          Analyzing your resume to find the best opportunities
+                          Results are based on the available job listings.
                         </p>
                       </div>
                       <style>{`
@@ -3842,12 +3702,20 @@ function BuilderPage() {
                   )}
 
                   {user && !jobMatchesError && !jobMatchesLoading && visibleJobMatches.length === 0 && (
-                    <p style={{ color: '#475569', fontSize: '0.9rem', margin: 0 }}>
-                        {jobMatches.length > 0
-                          ? 'No matches found with current filters. Try adjusting your filters or refresh.'
-                          : 'Complete your profile or add experience, then refresh to see curated openings.'}
-                      </p>
-                    )}
+                    <p role="status" style={{ color: '#475569', fontSize: '0.9rem', margin: 0 }}>
+                      {jobMatchesPending
+                        ? 'Your matches are still updating. Select Check results in a moment.'
+                        : jobMatches.length > 0
+                          ? 'You dismissed all the jobs in these results.'
+                          : !matchPayload
+                            ? 'Add a job title, skills, education or experience to your resume, then select Refresh.'
+                            : !jobMatchesHash
+                              ? 'No saved matches yet. Select Refresh to search current openings.'
+                              : remoteOnlyFilter || isUSPreferredLocation || jobDislikeKeywords.length > 0
+                                ? 'No jobs matched these filters. Try changing your location or filters.'
+                                : 'No matching openings were found. Try again after new listings arrive.'}
+                    </p>
+                  )}
                   </div>
 
                   {user && topMatch && (
@@ -3962,7 +3830,7 @@ function BuilderPage() {
                             View job
                           </a>
                         )}
-                        <button
+                        {!keywordOnly && (<button
                           type="button"
                           onClick={() => handleAutoCustomizeResume(topMatch)}
                           disabled={customizeActiveJobId === topMatchKey || !topMatchHasDescription}
@@ -3978,7 +3846,7 @@ function BuilderPage() {
                           }}
                         >
                           {customizeActiveJobId === topMatchKey ? 'Generating…' : 'One-Click AI Resume'}
-                        </button>
+                        </button>)}
                         <button
                           type="button"
                           onClick={() => handleTrackApplication(topMatch)}
@@ -4035,7 +3903,7 @@ function BuilderPage() {
                           ))}
                         </div>
                       )}
-                      {!topMatchHasDescription && (
+                      {!keywordOnly && !topMatchHasDescription && (
                         <span style={{ fontSize: '0.75rem', color: '#f97316' }}>
                           Add a job description to enable One-Click AI Resume.
                         </span>
@@ -4186,7 +4054,7 @@ function BuilderPage() {
                                 {match.job_remote_type && (
                                   <span style={{ color: '#0ea5e9', fontSize: '0.75rem', fontWeight: 600 }}>{match.job_remote_type}</span>
                                 )}
-                                <button
+                                {!keywordOnly && (<button
                                   type="button"
                                   onClick={() => handleAutoCustomizeResume(match)}
                                   disabled={customizeActiveJobId === matchKey || !canCustomizeMatch}
@@ -4202,7 +4070,7 @@ function BuilderPage() {
                                   }}
                                 >
                                   {customizeActiveJobId === matchKey ? 'Generating…' : 'One-Click AI Resume'}
-                                </button>
+                                </button>)}
                                 <button
                                   type="button"
                                   onClick={() => handleTrackApplication(match)}
@@ -4260,7 +4128,7 @@ function BuilderPage() {
                                 </div>
                               )}
                             </div>
-                            {!canCustomizeMatch && (
+                            {!keywordOnly && !canCustomizeMatch && (
                               <span style={{ color: '#f97316', fontSize: '0.75rem' }}>Add a job description to enable One-Click AI Resume.</span>
                             )}
                           </li>

@@ -202,6 +202,7 @@ const loadFromDatabase = async (userEmail) => {
 
 export const ResumeProvider = ({ children }) => {
   const { user } = useAuth();
+  const [saveRevision, setSaveRevision] = useState(0);
   const initialUserEmailRef = useRef(getStoredUserEmail());
   const hasHydratedRef = useRef(false);
   const hydratedUserRef = useRef(initialUserEmailRef.current || null);
@@ -265,6 +266,7 @@ export const ResumeProvider = ({ children }) => {
     if (!userEmail) return false;
     try {
       await saveToDatabase(resumeData, userEmail);
+      setSaveRevision(previous => previous + 1);
       console.log('Successfully saved resume data to database for user:', userEmail);
       return true;
     } catch (error) {
@@ -465,6 +467,7 @@ export const ResumeProvider = ({ children }) => {
       clearData,
       loadUserData,
       saveToDatabaseNow,
+      saveRevision,
       applyImportedData,
       setHighlightImpact,
       setImpactKeywords

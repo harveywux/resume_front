@@ -590,10 +590,10 @@ const Home = () => {
 
             <div className="step-card">
               <div className="step-number">2</div>
-              <h3>Discover matching jobs</h3>
+              <h3 id="job-match">Discover matching jobs</h3>
               <p>
-                AI scans 35,000+ active positions and ranks them by how well they fit
-                your skills, experience, and preferences. One-click to customize your resume for any match.
+                Compare open jobs with the skills and experience in your resume.
+                Narrow the results to remote roles or hide listings with unwanted keywords.
               </p>
             </div>
 
@@ -653,10 +653,10 @@ const Home = () => {
               <div className="feature-icon-wrap">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               </div>
-              <div className="feature-title">AI-powered job matching</div>
+              <div className="feature-title">Keyword job matching</div>
               <div className="feature-description">
-                Our matching engine uses vector embeddings to compare your resume against 35,000+
-                live job postings — ranking each by skill fit, seniority alignment, and career relevance.
+                HiHired ranks job listings using keywords in your resume.
+                Open Job Matches and select Refresh to search with your latest edits.
               </div>
             </div>
 

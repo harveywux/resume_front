@@ -106,9 +106,10 @@ export async function generateResume(data) {
   return await res.json();
 }
 
-export async function computeJobMatches(payload) {
+export async function computeJobMatches(payload, { signal } = {}) {
   const res = await fetchWithAuth(`${API_BASE_URL}/api/jobs/matches`, {
     method: "POST",
+    signal,
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
   });
@@ -133,7 +134,7 @@ export async function inferTemplatePreference(text) {
   return data;
 }
 
-export async function getJobMatches(params = {}) {
+export async function getJobMatches(params = {}, { signal } = {}) {
   const searchParams = new URLSearchParams();
   if (params.resumeHash) {
     searchParams.set('resume_hash', params.resumeHash);
@@ -153,6 +154,8 @@ export async function getJobMatches(params = {}) {
   const query = searchParams.toString();
   const res = await fetchWithAuth(`${API_BASE_URL}/api/jobs/matches${query ? `?${query}` : ''}`, {
     method: "GET",
+    signal,
+    cache: 'no-store',
     headers: getAuthHeaders(),
   });
   if (!res.ok) {

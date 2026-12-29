@@ -1366,13 +1366,14 @@ const clampLauncherPosition = useCallback(
   const redirectToJobMatchesSection = () => {
     const isBrowser = typeof window !== 'undefined';
     if (isBrowser) {
+      if (window.location.pathname === '/builder') {
+        window.dispatchEvent(new CustomEvent('builder:focus-job-matches'));
+        return;
+      }
       try {
         window.localStorage.setItem(BUILDER_TARGET_STEP_KEY, BUILDER_TARGET_JOB_MATCHES);
       } catch (error) {
         console.error('Failed to store job matches redirect flag', error);
-      }
-      if (window.location.pathname.includes('/builder')) {
-        window.dispatchEvent(new CustomEvent('builder:focus-job-matches'));
       }
     }
     navigate('/builder#job-matches');
@@ -2128,28 +2129,13 @@ const clampLauncherPosition = useCallback(
     setLastStep('chat_jobmatch_shortcut_start');
 
     if (!user || !token) {
-      appendBotMessage('Please log in so I can look up your resume history and job matches.');
+      appendBotMessage('Please log in to see your job matches.');
       setLastStep('chat_jobmatch_shortcut_login_required');
       setIsLoading(false);
       return;
     }
 
-    appendBotMessage('Let me pull your latest resume so I can look for matching jobs...');
-
     try {
-      const historyResponse = await fetchResumeHistoryList();
-      const historyEntries = Array.isArray(historyResponse?.history) ? historyResponse.history : [];
-      if (!historyEntries.length) {
-        appendBotMessage('I could not find any generated resumes yet. Please build or import one first, then ask me again.');
-        setLastStep('chat_jobmatch_shortcut_no_history');
-        return;
-      }
-
-      const latestResume = historyEntries[0];
-      if (latestResume?.resume_name) {
-        appendBotMessage(`Using "${latestResume.resume_name}" to run AI job matches.`);
-      }
-
       if (!resumeData) {
         appendBotMessage('I still need your resume details from the builder before I can run matches. Please reload the builder and try again.');
         setLastStep('chat_jobmatch_shortcut_missing_data');
@@ -2164,21 +2150,13 @@ const clampLauncherPosition = useCallback(
         return;
       }
 
-      try {
-        await computeJobMatches(payload);
-      } catch (error) {
-        console.error('Failed to compute job matches via chat', error);
-        appendBotMessage("I couldn't run the AI matching right now. Please try again later or open the Job Matches tab inside the builder.");
-        setLastStep('chat_jobmatch_shortcut_compute_error');
-        return;
-      }
-
-      appendBotMessage('All set! Opening your Job Matches now.');
+      await computeJobMatches(payload);
+      appendBotMessage('Opening your Job Matches now.');
       redirectToJobMatchesSection();
       setLastStep('chat_jobmatch_shortcut_success');
     } catch (error) {
       console.error('Job match shortcut failed', error);
-      appendBotMessage("I couldn't reach your resume history right now. Please try again in a moment.");
+      appendBotMessage("I couldn't update your matches right now. Try Refresh in the Job Matches section.");
       setLastStep('chat_jobmatch_shortcut_error');
     } finally {
       setIsLoading(false);
@@ -2645,7 +2623,7 @@ const showJobMatchesPrompt = () => {
       return;
     }
     setAwaitingJobMatchAnswer(true);
-    appendBotMessage('Want to see AI job matches now?', {
+    appendBotMessage('Want to see your job matches now?', {
       buttons: [
         { label: 'Yes', value: 'jobmatches_yes' },
         { label: 'No', value: 'jobmatches_no' },
@@ -2667,12 +2645,7 @@ const handleJobMatchDecision = (rawValue) => {
     if (isAffirmative(jobMatchResponse)) {
       setAwaitingJobMatchAnswer(false);
       appendBotMessage('Great! Opening job matches now.');
-      try {
-        window.localStorage.setItem('chatJobMatchesRedirect', '1');
-      } catch (_) {
-        // ignore storage issues
-      }
-      setTimeout(() => navigate('/builder'), 300);
+      redirectToJobMatchesSection();
       setLastStep('chat_jobmatch_yes');
       return true;
     }
@@ -3169,8 +3142,7 @@ const buildSectionResponse = (sectionKey) => {
       return;
     }
     if (btn.action === 'go_to_matches') {
-      localStorage.setItem(BUILDER_TARGET_STEP_KEY, BUILDER_TARGET_JOB_MATCHES);
-      navigate('/builder#job-matches');
+      redirectToJobMatchesSection();
       return;
     }
     if (btn.action === 'go_to_builder') {
@@ -3699,17 +3671,13 @@ const buildJobMatchPayloadForChat = (resumeData, jobDescription = '') => {
 
   return {
     position: deriveTargetPosition(resumeData, jobDescription),
-    name: resumeData.name || '',
-    email: resumeData.email || '',
     summary: summaryText,
     experience: experienceSummary,
     education: educationSummary,
     jobDescription: jobDescription || '',
     location: deriveResumeLocation(resumeData),
     skills,
-    htmlContent: '',
-    candidateJobLimit: 400,
-    maxResults: 25,
+    maxResults: 100,
   };
 };
 
