@@ -329,7 +329,7 @@ const Login = ({ onLogin, onClose, contextMessage }) => {
           {contextMessage}
         </div>
       )}
-      <div
+      {process.env.REACT_APP_GOOGLE_AUTH_ENABLED !== 'false' && <div
         style={{
           display: 'flex',
           justifyContent: 'center',
@@ -358,7 +358,7 @@ const Login = ({ onLogin, onClose, contextMessage }) => {
             size="large"
           />
         </div>
-      </div>
+      </div>}
       {pendingGoogleAuth && consentRequired && (
         <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#f97316', marginTop: '0.5rem', marginBottom: '0.75rem', fontWeight: 600 }}>
           We created your account. Please review and accept the Terms & Privacy to finish signing up.

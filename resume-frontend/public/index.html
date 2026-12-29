@@ -431,11 +431,16 @@
 
   <!-- Google Analytics 4 - standard synchronous load (production only) -->
   <script>
-    var _isProduction = window.location.hostname !== 'localhost' &&
+    var _isProduction = '%REACT_APP_TELEMETRY_ENABLED%' !== 'false' &&
+        window.location.hostname !== 'localhost' &&
         window.location.hostname !== '127.0.0.1' &&
         window.location.hostname !== '0.0.0.0' &&
         !window.location.hostname.includes('localhost');
     if (_isProduction) {
+      var analyticsScript = document.createElement('script');
+      analyticsScript.async = true;
+      analyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-B327RPMPS5';
+      document.head.appendChild(analyticsScript);
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
@@ -449,11 +454,11 @@
       window.gtag = function(){};
     }
   </script>
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-B327RPMPS5"></script>
 
   <!-- Google AdSense - Only load on production -->
   <script>
-    if (window.location.hostname !== 'localhost' &&
+    if ('%REACT_APP_ADS_ENABLED%' !== 'false' &&
+        window.location.hostname !== 'localhost' &&
         window.location.hostname !== '127.0.0.1' &&
         window.location.hostname !== '0.0.0.0' &&
         !window.location.hostname.includes('localhost')) {

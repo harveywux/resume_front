@@ -1,173 +1,91 @@
-name: Deploy Frontend to EC2
+name: Deploy frontend to Google Cloud
 
 on:
   push:
-    branches: [ main ]
-    paths:
-      - 'resume-frontend/**'
-      - '.github/workflows/deploy-frontend.yml'
-      - 'Dockerfile'
-      - 'docker-compose.frontend.yml'
-      - 'nginx.frontend.conf'
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build-and-deploy:
+  ci:
+    uses: ./.github/workflows/test.yml
+
+  deploy:
+    needs: ci
+    if: github.repository == 'harveywux/resume_front' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 12
+    environment:
+      name: production
+      url: https://34.72.20.9
+    concurrency:
+      group: production-frontend
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLOUDSDK_CORE_PROJECT: project-0a5658ad-fa0c-45a5-8df
+      CLOUDSDK_COMPUTE_ZONE: us-central1-a
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v3
-      
-    - name: Configure AWS credentials
-      uses: aws-actions/configure-aws-credentials@v1
-      with:
-        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        aws-region: us-east-2
-    
-    - name: Check EC2 Instance Status
-      run: |
-        echo "🔍 Checking EC2 instance connectivity..."
-        # Try to get instance status if instance ID is available
-        if [ ! -z "${{ secrets.FRONTEND_EC2_INSTANCE_ID }}" ]; then
-          aws ec2 describe-instance-status --instance-ids ${{ secrets.FRONTEND_EC2_INSTANCE_ID }} || echo "Could not get instance status"
-        fi
-        # Test network connectivity
-        echo "Testing connectivity to ${{ secrets.FRONTEND_EC2_HOST }}..."
-        timeout 5 nc -zv ${{ secrets.FRONTEND_EC2_HOST }} 22 || echo "⚠️ Warning: Cannot connect to SSH port"
-      continue-on-error: true
-        
-    - name: Deploy Frontend to EC2
-      uses: appleboy/ssh-action@v0.1.5
-      with:
-        host: ${{ secrets.FRONTEND_EC2_HOST }}
-        username: ec2-user
-        key: ${{ secrets.FRONTEND_EC2_SSH_KEY }}
-        timeout: 60s
-        command_timeout: 30m
-        script: |
-          set -Eeuo pipefail
-          trap 'echo "❌ Error on line $LINENO. Last command: $BASH_COMMAND"; exit 1' ERR
+      - name: Check out workflow metadata for Google authentication
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows
 
-          echo "🚀 Starting frontend deployment..."
-          echo "📍 Current directory: $(pwd)"
-          echo "📍 Home directory: $HOME"
-          
-          # Ensure Docker is running
-          if ! docker info >/dev/null 2>&1; then
-            echo "❌ Docker is not running"
-            sudo systemctl start docker || exit 1
-            sleep 5
-          fi
-          
-          # Quick cleanup - only remove really old stuff since we have space now
-          echo "🧹 Quick cleanup..."
-          docker image prune -af --filter "until=24h" || true
-          
-          # Use git pull if repo exists, otherwise clone
-          cd ~/ai-resume-frontend 2>/dev/null && git pull origin main || {
-            rm -rf ~/ai-resume-frontend
-            mkdir -p ~/ai-resume-frontend
-            cd ~/ai-resume-frontend
-            git clone -b main https://github.com/flychicken123/resume_front.git .
-          }
-          echo "📍 Repository ready at: $(pwd)"
-          
-          # Check if clone was successful
-          if [ ! -f "docker-compose.frontend.yml" ]; then
-            echo "Failed to clone repository or docker-compose file missing"
-            exit 1
-          fi
-          
-          # Zero-downtime blue-green deployment
-          export REACT_APP_API_URL=${{ secrets.REACT_APP_API_URL }}
-          
-          # Create external network if it doesn't exist
-          docker network create ai-resume-network 2>/dev/null || echo "Network already exists"
-          
-          # Build new image with timestamp tag
-          TIMESTAMP=$(date +%s)
-          NEW_TAG="ai-resume-frontend:${TIMESTAMP}"
-          
-          # Build new container. Use --no-cache so source/prerender changes cannot be
-          # hidden by a stale Docker build layer.
-          echo "🔨 Building Docker image without cache..."
-          DOCKER_BUILDKIT=0 docker-compose -f docker-compose.frontend.yml build --no-cache
-          echo "🏷️ Tagging image as ${NEW_TAG}..."
-          docker tag ai-resume-frontend-frontend:latest ${NEW_TAG}
-          
-          # Start new container on different port temporarily
-          docker run -d --name "ai-resume-frontend-new-${TIMESTAMP}" \
-            --network ai-resume-network \
-            -p 3001:3000 \
-            -e REACT_APP_API_URL=${{ secrets.REACT_APP_API_URL }} \
-            ${NEW_TAG}
-          
-          # Wait for new container to be ready (reduced wait time)
-          echo "Waiting for new container to be ready..."
-          sleep 5
-          
-          # Health check new container
-          if ! curl -f http://localhost:3001 >/dev/null 2>&1; then
-            echo "❌ New container failed health check"
-            docker logs "ai-resume-frontend-new-${TIMESTAMP}"
-            docker rm -f "ai-resume-frontend-new-${TIMESTAMP}"
-            exit 1
-          fi
-          
-          # Switch traffic: stop old container and start new one on port 3000
-          echo "Switching traffic to new container..."
-          docker stop ai-resume-frontend-frontend-1 2>/dev/null || echo "No old container running"
-          docker rm ai-resume-frontend-frontend-1 2>/dev/null || echo "No old container to remove"
-          
-          # Start new container on production port 3000
-          docker stop "ai-resume-frontend-new-${TIMESTAMP}"
-          docker run -d --name ai-resume-frontend-frontend-1 \
-            --restart unless-stopped \
-            --network ai-resume-network \
-            -p 3000:3000 \
-            -e REACT_APP_API_URL=${{ secrets.REACT_APP_API_URL }} \
-            ${NEW_TAG}
-          
-          # Final health check
-          sleep 2
-          if ! docker ps | grep -q "ai-resume-frontend-frontend-1"; then
-            echo "❌ Final container failed to start"
-            docker logs ai-resume-frontend-frontend-1
-            exit 1
+      - name: Retrieve the tested archive from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-release
+          path: ${{ runner.temp }}/release
+
+      - name: Authenticate with GitHub OIDC
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: project-0a5658ad-fa0c-45a5-8df
+          workload_identity_provider: projects/601668764006/locations/global/workloadIdentityPools/hihired-actions/providers/github
+          service_account: hh-frontend-deploy@project-0a5658ad-fa0c-45a5-8df.iam.gserviceaccount.com
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Deploy current main through IAP with a temporary SSH key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "::notice::A newer main commit exists; skipping this superseded release."
+            exit 0
           fi
 
-          if ! curl -fsS http://localhost:3000 >/dev/null; then
-            echo "❌ Final container is running but localhost:3000 is not serving"
-            docker logs ai-resume-frontend-frontend-1
-            exit 1
-          fi
-          
-          # Cleanup temporary container
-          docker rm "ai-resume-frontend-new-${TIMESTAMP}" 2>/dev/null || echo "Temp container already cleaned"
-          
-          # Clean up only very old images
-          docker image prune -af --filter "until=72h" 2>/dev/null || true
-          
-          echo "✅ Frontend deployment completed successfully!"
-          echo "🚀 Container is running on port 3000"
-          docker ps | grep frontend || true
+          bundle="$RUNNER_TEMP/release/frontend.tar.gz"
+          test -s "$bundle"
+          key="$RUNNER_TEMP/hh-key"
+          trap 'rm -f "$key" "$key.pub"' EXIT
+          ssh-keygen -q -t ed25519 -N '' -f "$key"
+          gcloud compute os-login ssh-keys add --key-file="$key.pub" --ttl=10m --quiet >/dev/null
+          user=$(gcloud compute os-login describe-profile --format='value(posixAccounts[0].username)')
+          test "$user" = "sa_108980982686698498860"
+          echo 'hihired-vm ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJb3ZhOJZ03yFCxR02k8XUMM+VR+UMlBjFG1UMXZ7e/U' > "$RUNNER_TEMP/hh-known-hosts"
 
-    - name: Verify public site
-      run: |
-        set -Eeuo pipefail
-        echo "Checking public frontend through Cloudflare..."
-        curl -fsS --retry 6 --retry-delay 10 --retry-connrefused https://hihired.org/ >/dev/null
-        echo "Checking public API health through Cloudflare..."
-        curl -fsS --retry 6 --retry-delay 10 --retry-connrefused https://hihired.org/api/health >/dev/null
-          
-    - name: Send deployment notification
-      if: always()
-      run: |
-        if [ "${{ job.status }}" == "success" ]; then
-          echo "✅ Frontend deployed successfully to production"
-        else
-          echo "❌ Frontend deployment failed - check logs"
-          exit 1
-        fi 
+          # Allow OS Login time to propagate; do not retry a failed health check.
+          for retry in 1 2 3 4; do
+            if ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$RUNNER_TEMP/hh-known-hosts" -o ConnectTimeout=20 \
+              -o 'ProxyCommand=gcloud compute start-iap-tunnel %h %p --listen-on-stdin --verbosity=error' \
+              "$user@hihired-vm" 'sudo -n /usr/local/sbin/hihired-release frontend' < "$bundle"; then
+              break
+            else
+              status=$?
+              if [[ $status != 255 || $retry == 4 ]]; then exit "$status"; fi
+              sleep 5
+            fi
+          done
+          curl -fsS --max-time 20 --retry 2 https://34.72.20.9/ -o "$RUNNER_TEMP/homepage.html"
+          grep -q 'id="root"' "$RUNNER_TEMP/homepage.html"

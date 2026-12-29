@@ -6,7 +6,8 @@ const GA_MEASUREMENT_ID = process.env.REACT_APP_GA_MEASUREMENT_ID || 'G-B327RPMP
 
 // Check if we're in development/localhost - don't track analytics in development
 const isLocalhost = () => {
-  return process.env.NODE_ENV === 'development' ||
+  return process.env.REACT_APP_TELEMETRY_ENABLED === 'false' ||
+         process.env.NODE_ENV === 'development' ||
          window.location.hostname === 'localhost' || 
          window.location.hostname === '127.0.0.1' || 
          window.location.hostname === '0.0.0.0' ||

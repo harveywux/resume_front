@@ -1,65 +1,61 @@
-name: Frontend Tests
+name: Frontend CI
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'resume-frontend/**'
-      - '.github/workflows/test.yml'
   pull_request:
-    branches: [ main ]
-    paths:
-      - 'resume-frontend/**'
-      - '.github/workflows/test.yml'
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   test-frontend:
     runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        cache-dependency-path: resume-frontend/package-lock.json
-    
-    - name: Install frontend dependencies
-      run: |
-        cd resume-frontend
-        npm ci
-    
-    - name: Run frontend tests
-      run: |
-        cd resume-frontend
-        npm run test:ci
-    
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v3
-      with:
-        file: resume-frontend/coverage/lcov.info
-        flags: frontend
-        name: frontend-coverage
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: resume-frontend
+        shell: bash
+    env:
+      CI: 'true'
+      # The deployment build generates static pages without launching Chromium.
+      PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'true'
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
 
-  lint-frontend:
-    runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        cache-dependency-path: resume-frontend/package-lock.json
-    
-    - name: Install frontend dependencies
-      run: |
-        cd resume-frontend
-        npm ci
-    
-    - name: Run frontend linting
-      run: |
-        cd resume-frontend
-        npm run lint
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: resume-frontend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run all frontend tests
+        run: npm run test:ci -- --runInBand
+
+      - name: Lint frontend source
+        run: npm run lint
+
+      - name: Build production release
+        run: >-
+          npm run build:deploy --
+          --origin https://34.72.20.9
+          --work-dir "$RUNNER_TEMP/frontend-build"
+          --archive "$RUNNER_TEMP/frontend-release/frontend.tar.gz"
+
+      - name: Upload frontend release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-release
+          path: ${{ runner.temp }}/frontend-release/frontend.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
