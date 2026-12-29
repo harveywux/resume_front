@@ -1,0 +1,48 @@
+name: Check for a missing frontend deployment
+
+on:
+  schedule:
+    - cron: '2,22,42 * * * *'
+  workflow_dispatch:
+
+# This job can request the normal workflow, not authenticate to production.
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: check-frontend-deployment
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'harveywux/resume_front' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Request CI only if main has no deployment run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: deploy-frontend.yml
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$repo/commits/main")
+          sha=$(jq -r .sha <<< "$head")
+          if [[ "$sha" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is already on main."
+            exit 0
+          fi
+          if jq -e '.commit.message | test("\\[(skip ci|ci skip|no ci|skip actions|actions skip)\\]|skip-checks: *true"; "i")' <<< "$head" >/dev/null; then
+            echo "CI was intentionally skipped for this commit."
+            exit 0
+          fi
+          # A failed or cancelled deployment also counts. Never auto-retry it.
+          count=$(gh api "$repo/actions/workflows/$WORKFLOW/runs?head_sha=$sha&branch=main&per_page=1" --jq .total_count)
+          if [[ "$count" == 0 ]]; then
+            gh api --method POST "$repo/actions/workflows/$WORKFLOW/dispatches" -f ref=main
+            echo "Requested the deployment workflow for main ($sha)."
+          else
+            echo "A run already exists for $sha."
+          fi
