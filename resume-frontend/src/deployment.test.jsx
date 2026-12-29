@@ -49,8 +49,9 @@ describe('Deployment authentication and API origin', () => {
     const expectedPayload = {
       email: user.email,
       password: 'unit-test-password',
-      ...(mode === 'signup' ? { name: user.email, plan_preference: 'free' } : {}),
+      ...(mode === 'signup' ? { name: user.email } : {}),
     };
     expect(JSON.parse(options.body)).toMatchObject(expectedPayload);
+    expect(JSON.parse(options.body)).not.toHaveProperty('plan_preference');
   });
 });

@@ -23,7 +23,7 @@ const PrivacyPolicy = () => (
       1. Information We Collect
     </h2>
     <ul style={{ color: '#475569', lineHeight: 1.7, marginLeft: '1.25rem' }}>
-      <li><strong>Account & Contact Data:</strong> Name, email, authentication tokens, and billing information.</li>
+      <li><strong>Account & Contact Data:</strong> Name, email, authentication tokens, and any billing records from past purchases.</li>
       <li><strong>Resume Content:</strong> Work history, education, skills, uploaded files, and AI-generated drafts.</li>
       <li><strong>Usage & Device Data:</strong> Log files, IP addresses, browser type, interactions, and cookies.</li>
       <li><strong>Feedback & Support:</strong> Messages submitted through surveys, chat, or support channels.</li>
@@ -48,7 +48,8 @@ const PrivacyPolicy = () => (
     <ul style={{ color: '#475569', lineHeight: 1.7, marginLeft: '1.25rem' }}>
       <li>
         <strong>Vendors & Service Providers:</strong> We share data with trusted partners who help operate our
-        infrastructure, analytics, customer support, payments, and AI stack under strict confidentiality.
+        infrastructure, analytics, customer support, and AI stack under strict confidentiality. This also
+        covers payment processors handling records of past transactions.
       </li>
       <li>
         <strong>Analytics & Research:</strong> We may share aggregated or de-identified data with employers,

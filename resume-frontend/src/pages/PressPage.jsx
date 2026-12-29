@@ -5,7 +5,7 @@ import SEO from "../components/SEO";
 import "./GuidesPage.css";
 
 const facts = [
-  "HiHired is a free-to-start AI resume builder, AI cover letter generator, and Chrome job application autofill workflow.",
+  "HiHired is a free AI resume builder, AI cover letter generator, and Chrome job application autofill workflow.",
   "The product helps job seekers build or import an ATS-friendly resume, tailor it to a job description, generate a matching cover letter, and reuse one saved profile for repetitive application fields.",
   "HiHired Auto-Fill is published on the Chrome Web Store and is designed for job application portals such as Workday, Greenhouse, Lever, LinkedIn Easy Apply, Indeed, Taleo, and iCIMS.",
   "HiHired keeps the applicant in control: autofill helps reduce repetitive typing, but users review every application before submitting.",
@@ -20,7 +20,7 @@ const listings = [
   {
     label: "Short directory description",
     copy:
-      "HiHired is a free-to-start AI resume builder, cover letter generator, and Chrome autofill workflow for job seekers. Build or import a resume, tailor it to a job description, generate a cover letter, and reuse one saved profile to fill repetitive application fields faster.",
+      "HiHired is a free AI resume builder, cover letter generator, and Chrome autofill workflow for job seekers. Build or import a resume, tailor it to a job description, generate a cover letter, and reuse one saved profile to fill repetitive application fields faster.",
   },
   {
     label: "Founder-friendly pitch",
@@ -47,7 +47,7 @@ function PressPage() {
     operatingSystem: "Web, Chrome",
     url: "https://hihired.org/press",
     description:
-      "HiHired is a free-to-start AI resume builder, AI cover letter generator, and Chrome job application autofill workflow for job seekers.",
+      "HiHired is a free AI resume builder, AI cover letter generator, and Chrome job application autofill workflow for job seekers.",
     offers: {
       "@type": "Offer",
       price: "0",
@@ -59,7 +59,7 @@ function PressPage() {
     <main className="guides-page">
       <SEO
         title="HiHired Press Kit | AI Resume Builder, Cover Letter & Job Autofill"
-        description="Press and directory kit for HiHired: a free-to-start AI resume builder, cover letter generator, and Chrome job application autofill workflow."
+        description="Press and directory kit for HiHired: a free AI resume builder, cover letter generator, and Chrome job application autofill workflow."
         keywords="HiHired press kit, HiHired media kit, AI resume builder press, job application autofill Chrome extension, cover letter generator, startup directory listing"
         canonical="https://hihired.org/press"
       />
@@ -71,7 +71,7 @@ function PressPage() {
         <p className="guides-eyebrow">Press kit / directory listing</p>
         <h1>HiHired press kit</h1>
         <p>
-          HiHired is a free-to-start AI resume builder, cover letter generator, and Chrome job application autofill workflow for job seekers who want to apply faster without retyping the same information into every portal.
+          HiHired is a free AI resume builder, cover letter generator, and Chrome job application autofill workflow for job seekers who want to apply faster without retyping the same information into every portal.
         </p>
         <div className="guides-hero-actions">
           <Link className="guides-primary-cta" to="/builder">Try HiHired free</Link>

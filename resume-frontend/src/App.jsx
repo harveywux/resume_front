@@ -6,10 +6,7 @@ import { ResumeProvider } from './context/ResumeContext';
 import { FeedbackProvider } from './context/FeedbackContext';
 import { ExperimentProvider } from './context/ExperimentContext';
 import Home from './components/Home';
-import { LoginPage, BuilderPage, AdminMembershipPage, AdminExitAnalyticsPage, AdminExperimentsPage, AdminJobsPage, TermsOfServicePage, PrivacyPolicyPage, MembershipPage, GuidesPage, GuideDetailPage, HowToUseHiHiredPage, ContactPage, AdsRewardsPage, ClawPoolSupportPage, PressPage, NotFoundPage } from './pages';
-import PricingPage from './components/PricingPage';
-import SubscriptionSuccess from './components/SubscriptionSuccess';
-import SubscriptionCancel from './components/SubscriptionCancel';
+import { LoginPage, BuilderPage, AdminMembershipPage, AdminExitAnalyticsPage, AdminExperimentsPage, AdminJobsPage, TermsOfServicePage, PrivacyPolicyPage, GuidesPage, GuideDetailPage, HowToUseHiHiredPage, ContactPage, ClawPoolSupportPage, PressPage, NotFoundPage } from './pages';
 import Analytics from './components/Analytics';
 import SessionMonitor from './components/SessionMonitor';
 import ChatWidget from './components/ChatWidget';
@@ -74,16 +71,16 @@ function App() {
                 <Route path="/template" element={<Navigate to="/builder" replace />} />
                 <Route path="/templates" element={<Navigate to="/builder" replace />} />
                 <Route path="/templates," element={<Navigate to="/builder" replace />} />
-                <Route path="/pricing" element={<PricingPage />} />
+                {/* Old checkout links now take users straight to the free builder. */}
+                {['/pricing', '/account', '/ads-rewards', '/subscription/*'].map((path) => (
+                  <Route key={path} path={path} element={<Navigate to="/builder" replace />} />
+                ))}
                 <Route path="/admin/analytics" element={<AdminExitAnalyticsPage />} />
                 <Route path="/admin/experiments" element={<AdminExperimentsPage />} />
                 <Route path="/admin/memberships" element={<AdminMembershipPage />} />
                 <Route path="/admin/jobs" element={<AdminJobsPage />} />
-                <Route path="/subscription/success" element={<SubscriptionSuccess />} />
-                <Route path="/subscription/cancel" element={<SubscriptionCancel />} />
                 <Route path="/terms" element={<TermsOfServicePage />} />
                 <Route path="/privacy" element={<PrivacyPolicyPage />} />
-                <Route path="/account" element={<MembershipPage />} />
                 <Route path="/how-to-use-hihired" element={<HowToUseHiHiredPage />} />
                 <Route path="/guides" element={<LegacyGuideRedirect />} />
                 <Route path="/guides/:slug" element={<LegacyGuideRedirect />} />
@@ -91,7 +88,6 @@ function App() {
                 <Route path="/ai-search/:slug" element={<GuideDetailPage />} />
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/press" element={<PressPage />} />
-                <Route path="/ads-rewards" element={<AdsRewardsPage />} />
                 <Route path="/clawpool-support" element={<ClawPoolSupportPage />} />
                 <Route path="/clawpool-support/" element={<ClawPoolSupportPage />} />
                 <Route path="*" element={<NotFoundPage />} />

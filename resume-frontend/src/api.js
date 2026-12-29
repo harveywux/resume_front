@@ -1361,6 +1361,7 @@ export async function saveJobProfile(profileData) {
   return await res.json();
 }
 
+/* Disabled with the legacy pricing, membership and reward pages.
 // Subscription & membership helpers
 export async function fetchSubscriptionOverview() {
   const res = await fetchWithAuth(`${API_BASE_URL}/api/subscription/current`, {
@@ -1446,6 +1447,7 @@ export async function createSubscriptionCheckoutSession(planName) {
   }
   return data;
 }
+*/
 
 export async function assignExperimentVariant(experimentKey, options = {}) {
   const res = await fetchWithAuth(`${API_BASE_URL}/api/experiments/assign`, {
@@ -1567,6 +1569,7 @@ export async function extractImpactKeywordsAI(experiences) {
   return data?.data || data;
 }
 
+/* Disabled with the legacy pricing, membership and reward pages.
 // Ads rewards helpers
 export async function fetchAdStatus() {
   const res = await fetchWithAuth(`${API_BASE_URL}/api/ads/status`, {
@@ -1593,6 +1596,7 @@ export async function completeAdWatch() {
   }
   return { data };
 }
+*/
 
 // ---------------------------------------------------------------------------
 // Admin Job Postings Management

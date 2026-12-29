@@ -104,9 +104,6 @@ const Navigation = ({ showAuthModal, setShowAuthModal, showIntegratedModal, setS
               Resume History
             </Link>
           )}
-          <Link to="/pricing" className="nav-link">
-            Pricing
-          </Link>
           {isAdmin && (
             <>
               <Link to="/admin/analytics" className="nav-link">
@@ -141,14 +138,6 @@ const Navigation = ({ showAuthModal, setShowAuthModal, showIntegratedModal, setS
               </button>
               {showAccountMenu && (
                 <div className="nav-account-dropdown" role="menu">
-                  <Link
-                    to="/account"
-                    className="nav-account-item"
-                    role="menuitem"
-                    onClick={() => setShowAccountMenu(false)}
-                  >
-                    Membership
-                  </Link>
                   <button
                     type="button"
                     className="nav-account-item"
@@ -161,14 +150,6 @@ const Navigation = ({ showAuthModal, setShowAuthModal, showIntegratedModal, setS
                   >
                     Applications
                   </button>
-                  <Link
-                    to="/ads-rewards"
-                    className="nav-account-item"
-                    role="menuitem"
-                    onClick={() => setShowAccountMenu(false)}
-                  >
-                    Ads Rewards
-                  </Link>
                   <button
                     type="button"
                     className="nav-account-item nav-account-logout"
@@ -266,31 +247,6 @@ const Navigation = ({ showAuthModal, setShowAuthModal, showIntegratedModal, setS
               >
                 Applications
               </button>
-            )}
-            <Link
-              to="/pricing"
-              className="mobile-nav-link"
-              onClick={() => setShowMobileMenu(false)}
-            >
-              Pricing
-            </Link>
-            {user && (
-              <Link
-                to="/account"
-                className="mobile-nav-link"
-                onClick={() => setShowMobileMenu(false)}
-              >
-                Membership
-              </Link>
-            )}
-            {user && (
-              <Link
-                to="/ads-rewards"
-                className="mobile-nav-link"
-                onClick={() => setShowMobileMenu(false)}
-              >
-                Ads Rewards
-              </Link>
             )}
             {isAdmin && (
               <>

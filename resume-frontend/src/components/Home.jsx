@@ -45,7 +45,7 @@ const HOME_FAQ_ITEMS = [
   },
   {
     q: "Is HiHired free?",
-    a: "Yes. HiHired is free to start, with no credit card required. You can build and download an ATS-optimized resume at no cost.",
+    a: "Yes. HiHired is free, with no credit card required. You can build and download an ATS-optimized resume at no cost.",
   },
   {
     q: "Is HiHired's resume builder ATS-friendly?",
@@ -459,12 +459,6 @@ const Home = () => {
                   >
                     Applications
                   </button>
-                  <Link to="/account" className="home-account-item" role="menuitem" onClick={() => setShowAccountMenu(false)}>
-                    Membership
-                  </Link>
-                  <Link to="/ads-rewards" className="home-account-item" role="menuitem" onClick={() => setShowAccountMenu(false)}>
-                    Ads Rewards
-                  </Link>
                   {isAdmin && (
                     <Link to="/admin/memberships" className="home-account-item" role="menuitem" onClick={() => setShowAccountMenu(false)}>
                       Admin
@@ -546,11 +540,6 @@ const Home = () => {
               >
                 Applications
               </button>
-            )}
-            {user && (
-              <Link to="/account" className="mobile-nav-link" onClick={() => setShowMobileMenu(false)}>
-                Membership
-              </Link>
             )}
           </div>
         </div>

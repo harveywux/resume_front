@@ -135,7 +135,6 @@ const Login = ({ onLogin, onClose, contextMessage }) => {
       if (mode === 'signup') {
         payload.name = email;
         payload.marketing_opt_in = marketingOptIn;
-        payload.plan_preference = 'free';
       }
 
       console.log('Making request to:', `${API_BASE_URL}${endpoint}`);

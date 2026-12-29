@@ -127,7 +127,7 @@ const stageStatus = {
   summary:
     "The Resume Studio and Job Match Intelligence are shipping weekly enhancements while we pilot employer dashboards with hiring partners.",
   checklist: [
-    "Core AI resume builder and template gallery are stable for all free and paid users.",
+    "The AI resume builder and template gallery are free for all users.",
     "Job Match scoring is released in beta with anonymized feedback loops improving the AI.",
     "Hiring insights dashboard is in closed pilot with three staffing agencies.",
   ],

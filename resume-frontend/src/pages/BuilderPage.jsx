@@ -38,8 +38,6 @@ import JobTrackingDashboard from './JobTrackingDashboard';
 import LivePreview from '../components/LivePreview';
 import AuthModal from '../components/auth/AuthModal';
 import ImportResumeModal from '../components/ImportResumeModal';
-import UpgradeModal from '../components/UpgradeModal';
-import SubscriptionStatus from '../components/SubscriptionStatus';
 import SEO from '../components/SEO';
 import { trackResumeGeneration, trackBuilderLoaded, trackDownloadClicked } from '../components/Analytics';
 import {
@@ -796,11 +794,9 @@ function BuilderPage() {
   const [step, setStep] = useState(getInitialStep);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [jobDescriptions, setJobDescriptions] = useState(() =>
     ensureJobDescriptionList([])
   );
-  const [subscriptionData, setSubscriptionData] = useState(null);
   const [downloadNotice, setDownloadNotice] = useState(null);
   const [savePluginStatus, setSavePluginStatus] = useState(null); // null | 'saving' | 'saved' | 'error'
   const [userRequestedImport, setUserRequestedImport] = useState(false);
@@ -2455,14 +2451,6 @@ function BuilderPage() {
         return;
       }
 
-      const canProceed = await checkSubscriptionLimit();
-      if (!canProceed) {
-        if (styleOverride && styleOverride.parentNode) {
-          styleOverride.parentNode.removeChild(styleOverride);
-        }
-        return;
-      }
-
       trackDownloadClicked(selectedFormat || 'default', { page: window.location.pathname });
       setDownloadNotice(null);
 
@@ -3152,58 +3140,6 @@ function BuilderPage() {
           }
         })
         .then(result => {
-          if (result.status === 403) {
-            console.log('403 detected - setting up modal');
-            console.log('Result data:', result.data);
-
-            const token = localStorage.getItem('resumeToken');
-            let currentPlan = 'free';
-            if (token) {
-              try {
-                const payload = JSON.parse(atob(token.split('.')[1]));
-                currentPlan = payload.plan || 'free';
-              } catch (e) {
-                console.log('Could not parse token for plan');
-              }
-            }
-
-            const subscriptionInfo = {
-              usage: {
-                can_generate: false,
-                remaining: 0,
-                reset_date: result.data?.resetDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-                limitReached: true
-              },
-              subscription: {
-                plan_name: result.data?.plan?.toLowerCase() || currentPlan,
-                display_name: result.data?.plan || currentPlan.charAt(0).toUpperCase() + currentPlan.slice(1),
-                resume_limit: result.data?.limit || (currentPlan === 'premium' ? 30 : currentPlan === 'ultimate' ? 300 : 1),
-                resume_period: result.data?.period || (currentPlan === 'free' ? 'week' : 'month')
-              }
-            };
-
-            setSubscriptionData(subscriptionInfo);
-            console.log('Subscription data set:', subscriptionInfo);
-
-            console.log('Current modal state before:', showUpgradeModal);
-            setShowUpgradeModal(false);
-            setTimeout(() => {
-              console.log('Setting modal to true');
-              setShowUpgradeModal(true);
-            }, 10);
-
-            setNavigateToJobMatchesPending(false);
-
-            const buttons = document.querySelectorAll('button');
-            buttons.forEach(btn => {
-              if (btn.textContent.includes('Generating PDF')) {
-                btn.textContent = '📄 Generate Resume';
-                btn.disabled = false;
-              }
-            });
-            return;
-          }
-
           if (result.ok && result.data && result.data.downloadURL) {
             const downloadUrl = result.data.downloadURL;
             let popupWindow = null;
@@ -3253,9 +3189,7 @@ function BuilderPage() {
               metadata: { result: 'error', status: result.status || null },
               force: true,
             });
-            if (result.status !== 403) {
-              alert((result.data && (result.data.error || result.data.message)) || `Failed to generate PDF (status ${result.status})`);
-            }
+            alert(result.data?.error || result.data?.message || `Failed to generate PDF (status ${result.status})`);
           }
         })
         .catch(error => {
@@ -3267,9 +3201,7 @@ function BuilderPage() {
             metadata: { result: 'error', message: error?.message || '' },
             force: true,
           });
-          if (!error.message?.includes('limit')) {
-            alert('Failed to generate PDF. Please try again.');
-          }
+          alert('Failed to generate PDF. Please try again.');
         })
         .finally(() => {
           setIsResumeGenerating(false);
@@ -3332,91 +3264,6 @@ function BuilderPage() {
     });
   }, []);
 
-  const fetchCurrentSubscriptionSafe = async () => {
-    try {
-      const token = localStorage.getItem('resumeToken');
-      if (!token) return null;
-      const resp = await fetch(`${getAPIBaseURL()}/api/subscription/current`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (!resp.ok) return null;
-      const data = await resp.json();
-      return data && data.subscription ? data.subscription : null;
-    } catch (_) { return null; }
-  };
-
-  const checkSubscriptionLimit = async () => {
-    try {
-      const token = localStorage.getItem('resumeToken');
-      if (!token) return true; // Allow non-authenticated users (server will handle limits)
-
-      const response = await fetch(`${getAPIBaseURL()}/api/subscription/check-limit`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      // Legacy: some versions might use 429 to indicate limit reached
-      if (response.status === 429) {
-        const data = await response.json().catch(() => ({}));
-        const sub = await fetchCurrentSubscriptionSafe();
-        const planKey = (sub?.plan_name || 'free').toLowerCase();
-        const mapped = {
-          usage: {
-            can_generate: false,
-            remaining: 0,
-            reset_date: data.reset_date || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-            limitReached: true
-          },
-          subscription: sub || {
-            plan_name: planKey,
-            display_name: planKey.charAt(0).toUpperCase() + planKey.slice(1),
-            resume_limit: planKey === 'premium' ? 30 : planKey === 'ultimate' ? 300 : 1,
-            resume_period: planKey === 'free' ? 'week' : 'month'
-          }
-        };
-        setSubscriptionData(mapped);
-        setShowUpgradeModal(true);
-        return false;
-      }
-
-      // New behavior: API returns 200 with can_generate flag
-      if (response.ok) {
-        const data = await response.json().catch(() => null);
-        if (data && data.can_generate === false) {
-          const sub = await fetchCurrentSubscriptionSafe();
-          const planKey = (sub?.plan_name || 'free').toLowerCase();
-          const mapped = {
-            usage: {
-              can_generate: false,
-              remaining: data.remaining ?? 0,
-              reset_date: data.reset_date || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-              limitReached: true
-            },
-            subscription: sub || {
-              plan_name: planKey,
-              display_name: planKey.charAt(0).toUpperCase() + planKey.slice(1),
-              resume_limit: planKey === 'premium' ? 30 : planKey === 'ultimate' ? 300 : 1,
-              resume_period: planKey === 'free' ? 'week' : 'month'
-            }
-          };
-          setSubscriptionData(mapped);
-          setShowUpgradeModal(true);
-          return false;
-        }
-        return true;
-      }
-
-      // On other non-OK statuses, allow and let server enforce at generation
-      return true;
-    } catch (error) {
-      console.error('Error checking subscription limit:', error);
-      return true; // Allow on error
-    }
-  };
-
-  // Removed unused AI handler stubs that referenced undefined variables
-
   return (
     <>
       <Helmet>
@@ -3470,17 +3317,6 @@ function BuilderPage() {
               jobDescriptions={jobDescriptions}
               onSectionClick={handleStepChange}
             />
-            {user && (
-              <div style={{ position: 'absolute', right: '20px', top: '80px' }}>
-                <SubscriptionStatus
-                  minimal={true}
-                  onLimitReached={(usage, subscription) => {
-                    setSubscriptionData({ usage, subscription });
-                    setShowUpgradeModal(true);
-                  }}
-                />
-              </div>
-            )}
           </div>
 
           {/* Stepper and Content */}
@@ -4529,11 +4365,7 @@ function BuilderPage() {
                 )}
               </section>
             )}
-            {step === STEP_IDS.COVER_LETTER && (
-              <StepCoverLetter
-                onGeneratePremiumFeature={() => setShowUpgradeModal(true)}
-              />
-            )}
+            {step === STEP_IDS.COVER_LETTER && <StepCoverLetter />}
             {step === STEP_IDS.TRACKING && (
               <JobTrackingDashboard />
             )}
@@ -4762,17 +4594,6 @@ function BuilderPage() {
         />
       )}
        {showImportModal && <ImportResumeModal onClose={() => setShowImportModal(false)} />}
-       {showUpgradeModal && (() => {
-         console.log('Rendering UpgradeModal, showUpgradeModal=', showUpgradeModal, 'data=', subscriptionData);
-         return (
-           <UpgradeModal
-             isOpen={true}
-             onClose={() => setShowUpgradeModal(false)}
-             currentPlan={(subscriptionData?.subscription?.plan_name || 'free').toLowerCase()}
-             usage={subscriptionData?.usage || {}}
-           />
-         );
-       })()}
       </>
   );
 }

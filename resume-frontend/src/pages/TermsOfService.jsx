@@ -73,13 +73,11 @@ const TermsOfService = () => (
     </p>
 
     <h2 style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '2rem', marginBottom: '0.75rem', color: '#111827' }}>
-      6. Paid Services & Billing
+      6. Free Access
     </h2>
     <p style={{ color: '#475569', lineHeight: 1.7 }}>
-      Certain features may require payment. By ordering paid Services you agree to the pricing, billing
-      cycle, and terms presented at checkout. Unless otherwise stated, fees are non-refundable. We may
-      change pricing with prior notice. It is your responsibility to cancel before a renewal date if you wish
-      to avoid future charges.
+      HiHired is currently free to use. No payment method is required. Any past purchases remain
+      subject to the terms presented at checkout.
     </p>
 
     <h2 style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '2rem', marginBottom: '0.75rem', color: '#111827' }}>

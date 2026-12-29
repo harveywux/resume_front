@@ -41,12 +41,9 @@ const cardStyle = {
 const AdminMembershipPage = () => {
   const { user, isAdmin, loading, getAuthHeaders } = useAuth();
   const [users, setUsers] = useState([]);
-  const [plans, setPlans] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [selectedPlans, setSelectedPlans] = useState({});
-  const [updating, setUpdating] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState("users");
   const [userPage, setUserPage] = useState(1);
@@ -113,23 +110,11 @@ const AdminMembershipPage = () => {
     setLoadingData(true);
     setError("");
     try {
-      const [usersRes, plansRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/admin/memberships/users`, { headers: getAuthHeaders() }),
-        fetch(`${API_BASE_URL}/api/plans`),
-      ]);
+      const usersRes = await fetch(`${API_BASE_URL}/api/admin/memberships/users`, { headers: getAuthHeaders() });
       const usersJson = await usersRes.json();
       if (!usersRes.ok) throw new Error(usersJson.error || "Failed to load members");
       const fetchedUsers = Array.isArray(usersJson.users) ? usersJson.users : [];
       setUsers(fetchedUsers);
-      const defaults = {};
-      fetchedUsers.forEach((e) => { defaults[e.id] = e.plan_name || "free"; });
-      setSelectedPlans(defaults);
-      if (plansRes.ok) {
-        const plansJson = await plansRes.json();
-        setPlans(Array.isArray(plansJson.plans) ? plansJson.plans : []);
-      } else {
-        setPlans([]);
-      }
       setJobPage(1);
       await loadJobCompanies(1);
     } catch (err) {
@@ -140,8 +125,6 @@ const AdminMembershipPage = () => {
   };
 
   // ── User Handlers ─────────────────────────────────────────
-
-  const planOptions = useMemo(() => plans.map((p) => ({ value: p.name, label: p.display_name || p.name })), [plans]);
 
   const filteredUsers = useMemo(() => {
     if (!searchTerm.trim()) return users;
@@ -158,36 +141,6 @@ const AdminMembershipPage = () => {
 
   // Reset to page 1 when search changes
   useEffect(() => { setUserPage(1); }, [searchTerm]);
-
-  const handlePlanChange = (userId, planName) => setSelectedPlans((p) => ({ ...p, [userId]: planName }));
-
-  const handleUpdate = async (userId) => {
-    const selectedPlanName = selectedPlans[userId];
-    if (!selectedPlanName) { setError("Please select a plan before updating."); return; }
-    setUpdating((p) => ({ ...p, [userId]: true }));
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/admin/memberships/users/${userId}`, {
-        method: "PUT",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ plan_name: selectedPlanName, status: selectedPlanName === "free" ? "free" : "active", cancel_at_period_end: false }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Failed to update membership");
-      if (result.user) {
-        setUsers((prev) => prev.map((e) => (e.id === userId ? result.user : e)));
-        setSelectedPlans((p) => ({ ...p, [userId]: result.user.plan_name || selectedPlanName }));
-        setMessage(`Updated ${result.user.email || "user"}.`);
-      } else {
-        setMessage("Membership updated.");
-      }
-    } catch (err) {
-      setError(err.message || "Failed to update membership");
-    } finally {
-      setUpdating((p) => ({ ...p, [userId]: false }));
-    }
-  };
 
   const handleDownloadEmails = async (includeAll = false) => {
     setEmailExportMode(includeAll ? "all" : "opted");
@@ -334,23 +287,13 @@ const AdminMembershipPage = () => {
   const handleImportButtonClick = () => importInputRef.current?.click();
   const handleImportInputChange = (e) => { const f = e.target.files?.[0]; if (f) handleImportCompanies(f); };
 
-  const formatPlanPreference = (v) => {
-    if (!v) return "-";
-    const n = String(v).toLowerCase();
-    if (n === "free") return "Free";
-    if (n === "premium") return "Premium";
-    if (n === "ultimate") return "Ultimate";
-    return v;
-  };
-
   // ── Stats ─────────────────────────────────────────────────
 
   const stats = useMemo(() => {
     const total = users.length;
-    const paid = users.filter((u) => u.plan_name && u.plan_name !== "free").length;
     const admins = users.filter((u) => u.is_admin).length;
     const optedIn = users.filter((u) => u.marketing_opt_in).length;
-    return { total, paid, free: total - paid, admins, optedIn };
+    return { total, admins, optedIn };
   }, [users]);
 
   // ── Render ────────────────────────────────────────────────
@@ -362,7 +305,7 @@ const AdminMembershipPage = () => {
     <div className="admin-membership-page">
       <SEO
         title="Admin Dashboard | Manage Users & ATS Companies | HiHired"
-        description="Monitor memberships, manage ATS integrations, and trigger job syncs."
+        description="Review user accounts, manage ATS integrations, and trigger job syncs."
         canonical="https://hihired.org/admin/memberships"
         keywords="hihired admin, ats sync management"
       />
@@ -389,14 +332,6 @@ const AdminMembershipPage = () => {
             <div style={cardStyle}>
               <div style={{ fontSize: "0.75rem", color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em" }}>Total Users</div>
               <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "#111827" }}>{stats.total}</div>
-            </div>
-            <div style={cardStyle}>
-              <div style={{ fontSize: "0.75rem", color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em" }}>Paid</div>
-              <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "#059669" }}>{stats.paid}</div>
-            </div>
-            <div style={cardStyle}>
-              <div style={{ fontSize: "0.75rem", color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em" }}>Free</div>
-              <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "#6b7280" }}>{stats.free}</div>
             </div>
             <div style={cardStyle}>
               <div style={{ fontSize: "0.75rem", color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em" }}>Marketing Opt-in</div>
@@ -442,14 +377,13 @@ const AdminMembershipPage = () => {
                   <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
                     <thead style={{ background: "#f9fafb", textAlign: "left" }}>
                       <tr>
-                        {["User", "Plan", "Status", "Limit", "Period End", "Opt-in", "Interest", "Actions"].map((h) => (
+                        {["User", "Joined", "Marketing opt-in"].map((h) => (
                           <th key={h} style={{ padding: "0.65rem 0.75rem", fontSize: "0.8rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "#6b7280", whiteSpace: "nowrap" }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {paginatedUsers.map((entry) => {
-                        const planSelection = selectedPlans[entry.id] || entry.plan_name || "free";
                         const isSelf = user?.email && user.email === entry.email;
                         return (
                           <tr key={entry.id} style={{ borderTop: "1px solid #f3f4f6" }}>
@@ -459,26 +393,9 @@ const AdminMembershipPage = () => {
                               {entry.is_admin && <span style={{ display: "inline-block", background: "#eef2ff", color: "#4338ca", fontSize: "0.65rem", padding: "1px 6px", borderRadius: "999px", marginTop: "2px" }}>Admin</span>}
                               {isSelf && !entry.is_admin && <span style={{ display: "inline-block", background: "#fef3c7", color: "#b45309", fontSize: "0.65rem", padding: "1px 6px", borderRadius: "999px", marginTop: "2px" }}>You</span>}
                             </td>
-                            <td style={{ padding: "0.6rem 0.75rem" }}>
-                              <select value={planSelection} onChange={(e) => handlePlanChange(entry.id, e.target.value)} style={{ padding: "0.35rem 0.5rem", borderRadius: "6px", border: "1px solid #d1d5db", fontSize: "0.8rem", width: "100%" }}>
-                                {planOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                                {!planOptions.some((o) => o.value === planSelection) && <option value={planSelection}>{planSelection}</option>}
-                              </select>
-                            </td>
-                            <td style={{ padding: "0.6rem 0.75rem" }}>
-                              <div style={{ fontSize: "0.85rem", fontWeight: 500 }}>{entry.billing_status || entry.subscription_status || "-"}</div>
-                              {entry.cancel_at_period_end && <div style={{ fontSize: "0.7rem", color: "#b91c1c" }}>Cancels at end</div>}
-                            </td>
-                            <td style={{ padding: "0.6rem 0.75rem", fontSize: "0.85rem" }}>{entry.resume_limit ?? "-"}</td>
-                            <td style={{ padding: "0.6rem 0.75rem", fontSize: "0.85rem" }}>{formatDate(entry.current_period_end)}</td>
+                            <td style={{ padding: "0.6rem 0.75rem", fontSize: "0.85rem" }}>{formatDate(entry.created_at)}</td>
                             <td style={{ padding: "0.6rem 0.75rem" }}>
                               <span style={{ fontWeight: 500, color: entry.marketing_opt_in ? "#047857" : "#9ca3af", fontSize: "0.85rem" }}>{entry.marketing_opt_in ? "Yes" : "No"}</span>
-                            </td>
-                            <td style={{ padding: "0.6rem 0.75rem", fontSize: "0.85rem" }}>{formatPlanPreference(entry.signup_plan_preference)}</td>
-                            <td style={{ padding: "0.6rem 0.75rem" }}>
-                              <button type="button" onClick={() => handleUpdate(entry.id)} disabled={!!updating[entry.id]} style={{ padding: "0.35rem 0.7rem", borderRadius: "6px", border: "none", background: updating[entry.id] ? "#e5e7eb" : "#2563eb", color: updating[entry.id] ? "#6b7280" : "#fff", cursor: updating[entry.id] ? "not-allowed" : "pointer", fontWeight: 600, fontSize: "0.8rem" }}>
-                                {updating[entry.id] ? "..." : "Update"}
-                              </button>
                             </td>
                           </tr>
                         );

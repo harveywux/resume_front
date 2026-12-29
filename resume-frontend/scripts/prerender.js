@@ -87,7 +87,6 @@ async function main() {
     include: [
       '/',
       '/builder',
-      '/pricing',
       '/privacy',
       '/terms',
       '/contact',

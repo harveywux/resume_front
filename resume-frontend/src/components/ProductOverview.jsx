@@ -29,9 +29,9 @@ const deliveryTimeline = [
     detail: "Interview prep assistant and hiring team dashboards in development.",
   },
   {
-    label: "Revenue Model",
+    label: "Free access",
     detail:
-      "Freemium tiers today with premium AI credits and B2B partnerships piloting.",
+      "Job seekers can create resumes and cover letters and match with jobs for free.",
   },
 ];
 
